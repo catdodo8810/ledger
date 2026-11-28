@@ -209,6 +209,9 @@ h2{font-size:15px;margin:0;font-weight:700;display:flex;align-items:center;gap:6
 .plegend{flex:1;min-width:170px;display:flex;flex-direction:column;gap:7px}
 .prow{display:grid;grid-template-columns:12px 1fr auto auto;gap:8px;align-items:center;font-size:13px}
 .prow i{width:12px;height:12px;border-radius:5px}
+.prow{cursor:pointer;-webkit-tap-highlight-color:transparent}.prow .chv{color:var(--muted);font-size:11px}
+.pdet{margin:-2px 0 4px 5px;padding:2px 0 2px 14px;border-left:2px dashed var(--line);display:flex;flex-direction:column;gap:4px}
+.pd{display:flex;gap:8px;align-items:baseline;font-size:12.5px;color:var(--muted)}.pd>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}.pd .num{color:var(--ink)}
 .prow .pc{width:38px;text-align:right;color:var(--muted);font-size:12px}
 .pmode{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
 .pmode button,.chips button,.tagchip{border:0;background:var(--bg);border-radius:99px;padding:5px 13px;font-size:13px}
@@ -686,7 +689,7 @@ html:not(.nofr) .pw .sbar{display:flex;position:absolute;top:0;left:0;right:0;he
   var view={y:now.getFullYear(),m:now.getMonth()};
   var nm=new Date(now.getFullYear(),now.getMonth()+1,1);
   var planView={y:nm.getFullYear(),m:nm.getMonth()};
-  var sel=todayStr,tab='cal',pendingDel=null,pendingFx=null,pieMode='all',pieRange='sal';
+  var sel=todayStr,tab='cal',pendingDel=null,pendingFx=null,pieMode='all',pieRange='sal',pieOpen={};
   var editingId=null,editFrom='cal',fxEditing=null;
   var jarPanel=null,jarEditing=null,pendingJar=null,pendingLog=null,jarShown={};
   var pendingDone=null,leavingJar=null,justDone=null,pendingTrophy=null;
@@ -989,7 +992,7 @@ html:not(.nofr) .pw .sbar{display:flex;position:absolute;top:0;left:0;right:0;he
     var arr=Object.keys(cm).map(function(k){return {n:k,v:cm[k]}}).sort(function(a,b){return b.v-a.v});
     var h='<section class="card"><h2>'+ic('candy','c-peach')+'支出比例</h2><div class="pmode"><button type="button" data-act="pie" data-v="all" aria-pressed="'+(pieMode==='all')+'">全部</button><button type="button" data-act="pie" data-v="normal" aria-pressed="'+(pieMode==='normal')+'">只看計入上限的</button></div><div class="pmode" style="margin-top:6px"><button type="button" data-act="pierange" data-v="sal" aria-pressed="'+(pieRange==='sal')+'">薪資週期</button><button type="button" data-act="pierange" data-v="card" aria-pressed="'+(pieRange==='card')+'">信用卡週期</button></div><div class="s" style="margin-top:6px">'+per.txt+'</div>';
     if(!arr.length)return h+emptyBox('這個週期還沒有支出')+'</section>';
-    if(arr.length>8){var rest=arr.slice(7);arr=arr.slice(0,7);arr.push({n:'更多',v:sum(rest.map(function(r){return {amount:r.v}}))})}
+    if(arr.length>8){var rest=arr.slice(7);arr=arr.slice(0,7);arr.push({n:'更多',v:sum(rest.map(function(r){return {amount:r.v}})),cats:rest})}
     var total=sum(arr.map(function(a){return {amount:a.v}}));
     var C=2*Math.PI*44,off=0;
     var svg='<svg class="donut" viewBox="0 0 120 120" role="img" aria-label="各品項支出比例"><circle cx="60" cy="60" r="44" fill="none" style="stroke:var(--line)" stroke-width="16"/>';
@@ -999,8 +1002,25 @@ html:not(.nofr) .pw .sbar{display:flex;position:absolute;top:0;left:0;right:0;he
       off+=len;
     });
     svg+='<text x="60" y="56" text-anchor="middle" class="dl">支出</text><text x="60" y="71" text-anchor="middle" class="dv">'+fmt(total)+'</text></svg>';
-    h+='<div class="donutwrap">'+svg+'<div class="plegend">'+arr.map(function(a,i){
-      return '<div class="prow"><i style="background:var(--p'+(i+1)+')"></i><span>'+esc(a.n)+'</span><span class="num">'+fmt(a.v)+'</span><span class="pc num">'+Math.round(a.v/total*100)+'%</span></div>';
+    function detail(a){
+      var g={},rows;
+      if(a.cats){rows=a.cats.map(function(c){return {n:c.n,v:c.v,c:0}})}
+      else{
+        src.forEach(function(e){
+          if(e.cat!==a.n)return;
+          var nt=String(e.note||'').trim(),k=nt.toLowerCase();
+          var o=g[k]||(g[k]={n:nt||'（沒有備註）',v:0,c:0});
+          o.v+=e.amount;o.c++;
+        });
+        rows=Object.keys(g).map(function(k){return g[k]}).sort(function(x,y){return y.v-x.v});
+      }
+      return '<div class="pdet">'+rows.map(function(r){
+        return '<div class="pd"><span>'+esc(r.n)+'</span>'+(r.c>1?'<span class="s">×'+r.c+'</span>':'')+'<span class="num">'+fmt(r.v)+'</span></div>';
+      }).join('')+'</div>';
+    }
+    h+='<div class="s" style="margin-top:10px">點一個品項，看裡面花在哪些地方。</div><div class="donutwrap">'+svg+'<div class="plegend">'+arr.map(function(a,i){
+      var open=!!pieOpen[a.n];
+      return '<div class="prow" role="button" tabindex="0" aria-expanded="'+open+'" data-act="pieopen" data-v="'+esc(a.n)+'"><i style="background:var(--p'+(i+1)+')"></i><span>'+esc(a.n)+' <span class="chv">'+(open?'▾':'▸')+'</span></span><span class="num">'+fmt(a.v)+'</span><span class="pc num">'+Math.round(a.v/total*100)+'%</span></div>'+(open?detail(a):'');
     }).join('')+'</div></div></section>';
     return h;
   }
@@ -1471,6 +1491,7 @@ html:not(.nofr) .pw .sbar{display:flex;position:absolute;top:0;left:0;right:0;he
     else if(a==='cat'){form.cat=v;renderForm()}
     else if(a==='pie'){pieMode=v;renderBudget()}
     else if(a==='pierange'){pieRange=v;renderBudget()}
+    else if(a==='pieopen'){pieOpen[v]=!pieOpen[v];renderBudget()}
     else if(a==='del'){pendingDel=id;renderAll()}
     else if(a==='del-cancel'){pendingDel=null;renderAll()}
     else if(a==='del-ok'){
